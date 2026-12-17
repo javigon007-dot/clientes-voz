@@ -16,42 +16,63 @@
   button { width:100%; padding:16px; font-size:17px; font-weight:600; border:none; border-radius:12px; margin-top:14px; cursor:pointer; color:#fff; }
   #btnVoz { background:var(--voz); }
   #btnVoz.escuchando { background:var(--voz-activa); }
-  #btnGuardar { background:var(--acento); }
-  #estado { min-height:22px; margin-top:10px; font-size:14px; color:var(--suave); }
+  #btnGuardar, #btnEntrar { background:var(--acento); }
+  #btnSalir { background:#5d6b70; padding:10px; font-size:14px; margin-top:0; width:auto; float:right; }
+  #estado, #estadoLogin { min-height:22px; margin-top:10px; font-size:14px; color:var(--suave); }
   #transcripcion { margin-top:10px; font-style:italic; }
   .ejemplo { font-size:13px; color:var(--suave); margin:10px 0 0; }
   .cliente { padding:10px 0; border-bottom:1px solid var(--linea); }
   .cliente:last-child { border-bottom:none; }
   .cliente small { color:var(--suave); }
   h2 { font-size:17px; margin:0 0 8px; }
+  .oculto { display:none; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Clientes por voz</h1>
-  <section class="card">
-    <button id="btnVoz">Pulsa y dicta el cliente</button>
-    <div id="transcripcion"></div>
-    <div id="estado" role="status"></div>
-    <p class="ejemplo">Ejemplo: "cliente Juan Pérez teléfono 987654321 dirección Calle Mercaderes 120"</p>
-    <label for="nombre">Nombre</label>
-    <input id="nombre" autocomplete="off">
-    <label for="telefono">Teléfono</label>
-    <input id="telefono" inputmode="tel" autocomplete="off">
-    <label for="direccion">Dirección</label>
-    <input id="direccion" autocomplete="off">
-    <button id="btnGuardar">Guardar cliente</button>
-  </section>
-  <section class="card">
-    <h2>Últimos clientes</h2>
-    <div id="lista"></div>
-  </section>
+
+  <div id="pantallaLogin" class="oculto">
+    <h1>Clientes por voz</h1>
+    <section class="card">
+      <label for="correo">Correo</label>
+      <input id="correo" type="email" autocomplete="username">
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password">
+      <button id="btnEntrar">Entrar</button>
+      <div id="estadoLogin" role="status"></div>
+    </section>
+  </div>
+
+  <div id="pantallaApp" class="oculto">
+    <button id="btnSalir">Salir</button>
+    <h1>Clientes por voz</h1>
+    <section class="card">
+      <button id="btnVoz">Pulsa y dicta el cliente</button>
+      <div id="transcripcion"></div>
+      <div id="estado" role="status"></div>
+      <p class="ejemplo">Ejemplo: "cliente Juan Pérez teléfono 987654321 dirección Calle Mercaderes 120"</p>
+      <label for="nombre">Nombre</label>
+      <input id="nombre" autocomplete="off">
+      <label for="telefono">Teléfono</label>
+      <input id="telefono" inputmode="tel" autocomplete="off">
+      <label for="direccion">Dirección</label>
+      <input id="direccion" autocomplete="off">
+      <button id="btnGuardar">Guardar cliente</button>
+    </section>
+    <section class="card">
+      <h2>Últimos clientes</h2>
+      <div id="lista"></div>
+    </section>
+  </div>
+
 </main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBj3uiofMpB46v8pSnRsIkHszFJ0MjtJtQ",
@@ -64,12 +85,49 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
 const clientes = collection(db, "clientes");
 
 const $ = id => document.getElementById(id);
 const estado = msg => { $("estado").textContent = msg; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
+// ---- Inicio de sesión ----
+$("btnEntrar").onclick = async () => {
+  $("estadoLogin").textContent = "Entrando...";
+  try {
+    await signInWithEmailAndPassword(auth, $("correo").value.trim(), $("clave").value);
+    $("clave").value = "";
+  } catch (err) {
+    $("estadoLogin").textContent = "Correo o contraseña incorrectos.";
+  }
+};
+$("btnSalir").onclick = () => signOut(auth);
+
+let cancelarLista = null;
+onAuthStateChanged(auth, user => {
+  if (user) {
+    $("pantallaLogin").classList.add("oculto");
+    $("pantallaApp").classList.remove("oculto");
+    cancelarLista = onSnapshot(
+      query(clientes, orderBy("creado", "desc"), limit(10)),
+      snap => {
+        $("lista").innerHTML = snap.docs.map(d => {
+          const c = d.data();
+          return `<div class="cliente"><b>${esc(c.nombre)}</b><br><small>${esc(c.telefono) || "sin teléfono"} | ${esc(c.direccion) || "sin dirección"}</small></div>`;
+        }).join("") || "<small>Aún no hay clientes guardados.</small>";
+      },
+      err => estado("No se pudo leer la lista: " + err.message)
+    );
+  } else {
+    if (cancelarLista) { cancelarLista(); cancelarLista = null; }
+    $("pantallaApp").classList.add("oculto");
+    $("pantallaLogin").classList.remove("oculto");
+    $("estadoLogin").textContent = "";
+  }
+});
+
+// ---- Interpretar lo dictado ----
 function interpretar(texto) {
   let t = texto.trim();
   const nums = { cero:0, uno:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7, ocho:8, nueve:9 };
@@ -90,61 +148,4 @@ function interpretar(texto) {
     const fin = i + 1 < marcas.length ? marcas[i + 1].ini : t.length;
     out[mk.campo] = t.slice(mk.fin, fin).replace(/^[\s:,]+|[\s,]+$/g, "");
   });
-  out.telefono = out.telefono.replace(/[^\d+]/g, "");
-  return out;
-}
-
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-if (!SR) {
-  estado("Tu navegador no soporta dictado. Usa Chrome.");
-} else {
-  rec = new SR();
-  rec.lang = "es-PE";
-  rec.interimResults = false;
-  rec.onstart = () => { $("btnVoz").classList.add("escuchando"); estado("Escuchando..."); };
-  rec.onend = () => $("btnVoz").classList.remove("escuchando");
-  rec.onerror = e => estado("Error de voz: " + e.error);
-  rec.onresult = e => {
-    const texto = e.results[0][0].transcript;
-    $("transcripcion").textContent = "Escuché: " + texto;
-    const d = interpretar(texto);
-    $("nombre").value = d.nombre;
-    $("telefono").value = d.telefono;
-    $("direccion").value = d.direccion;
-    estado("Revisa los datos y pulsa Guardar cliente.");
-  };
-}
-$("btnVoz").onclick = () => { if (rec) rec.start(); };
-
-$("btnGuardar").onclick = async () => {
-  const nombre = $("nombre").value.trim();
-  if (!nombre) { estado("Falta el nombre del cliente."); return; }
-  try {
-    await addDoc(clientes, {
-      nombre,
-      telefono: $("telefono").value.trim(),
-      direccion: $("direccion").value.trim(),
-      creado: serverTimestamp()
-    });
-    estado("Cliente guardado.");
-    ["nombre","telefono","direccion"].forEach(id => { $(id).value = ""; });
-    $("transcripcion").textContent = "";
-  } catch (err) {
-    estado("No se pudo guardar: " + err.message);
-  }
-};
-
-onSnapshot(
-  query(clientes, orderBy("creado", "desc"), limit(10)),
-  snap => {
-    $("lista").innerHTML = snap.docs.map(d => {
-      const c = d.data();
-      return `<div class="cliente"><b>${esc(c.nombre)}</b><br><small>${esc(c.telefono) || "sin teléfono"} | ${esc(c.direccion) || "sin dirección"}</small></div>`;
-    }).join("") || "<small>Aún no hay clientes guardados.</small>";
-  },
-  err => estado("No se pudo leer la lista: " + err.message)
-);
-</script>
-</body>
-</html>
+  out.telefono = out.
