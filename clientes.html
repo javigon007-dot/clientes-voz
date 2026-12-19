@@ -12,21 +12,28 @@
   h1 { font-size:24px; margin:8px 0 16px; }
   .card { background:var(--tarjeta); border:1px solid var(--linea); border-radius:14px; padding:16px; margin-bottom:16px; }
   label { display:block; font-size:13px; color:var(--suave); margin:12px 0 4px; }
-  input { width:100%; padding:12px; font-size:17px; border:1px solid var(--linea); border-radius:10px; background:#fff; color:var(--texto); }
+  input, select { width:100%; padding:12px; font-size:17px; border:1px solid var(--linea); border-radius:10px; background:#fff; color:var(--texto); }
   button { width:100%; padding:16px; font-size:17px; font-weight:600; border:none; border-radius:12px; margin-top:14px; cursor:pointer; color:#fff; }
   #btnVoz { background:var(--voz); }
   #btnBuscarVoz { background:var(--azul); }
   button.escuchando { background:var(--voz-activa) !important; }
-  #btnGuardar, #btnEntrar { background:var(--acento); }
-  #btnCancelar { background:#5d6b70; }
+  #btnGuardar, #btnEntrar, #btnGuardarPedido { background:var(--acento); }
+  .gris { background:#5d6b70; }
   #btnSalir { background:#5d6b70; padding:10px; font-size:14px; margin-top:0; width:auto; float:right; }
-  .editar { width:auto; padding:8px 18px; font-size:14px; margin-top:8px; background:var(--azul); }
-  #estado, #estadoBuscar, #estadoLogin { min-height:22px; margin-top:10px; font-size:14px; color:var(--suave); }
+  .acciones { display:flex; gap:8px; }
+  .editar, .pedir { width:auto; padding:8px 18px; font-size:14px; margin-top:8px; }
+  .editar { background:var(--azul); }
+  .pedir { background:var(--acento); }
+  #estado, #estadoBuscar, #estadoLogin, #estadoPedido { min-height:22px; margin-top:10px; font-size:14px; color:var(--suave); }
   #transcripcion { margin-top:10px; font-style:italic; }
   .ejemplo { font-size:13px; color:var(--suave); margin:10px 0 0; }
   .cliente { padding:12px 0; border-bottom:1px solid var(--linea); }
   .cliente:last-child { border-bottom:none; }
   .cliente small { color:var(--suave); font-size:14px; line-height:1.5; }
+  .resumen { margin:6px 0 0; font-size:14px; font-weight:600; color:var(--acento); }
+  #totalPedido { font-size:20px; font-weight:700; margin:14px 0 0; }
+  .pedidoFila { padding:8px 0; border-bottom:1px solid var(--linea); font-size:14px; }
+  .pedidoFila:last-child { border-bottom:none; }
   h2 { font-size:17px; margin:0 0 8px; }
   .oculto { display:none; }
 </style>
@@ -60,10 +67,10 @@
       <input id="nombre" autocomplete="off">
       <label for="telefono">Teléfono</label>
       <input id="telefono" inputmode="tel" autocomplete="off">
-      <label for="direccion">Dirección/Mercado</label>
+      <label for="direccion">Dirección</label>
       <input id="direccion" autocomplete="off">
       <button id="btnGuardar">Guardar cliente</button>
-      <button id="btnCancelar" class="oculto">Cancelar edición</button>
+      <button id="btnCancelar" class="gris oculto">Cancelar edición</button>
     </section>
 
     <section class="card">
@@ -72,6 +79,36 @@
       <button id="btnBuscarVoz">Buscar por voz</button>
       <div id="estadoBuscar" role="status"></div>
       <p class="ejemplo">Ejemplo: "busca Gloria"</p>
+    </section>
+
+    <section class="card oculto" id="panelPedido">
+      <h2 id="tituloPedido">Pedido</h2>
+      <p id="resumenPedido" class="resumen"></p>
+      <label for="marca">Marca</label>
+      <select id="marca">
+        <option value="">Elige la marca</option>
+        <option value="Costa">Costa</option>
+        <option value="New">New</option>
+        <option value="Z">Z</option>
+        <option value="Somos/VJ">Somos/VJ</option>
+        <option value="Llama">Llama</option>
+      </select>
+      <label for="peso">Peso</label>
+      <select id="peso">
+        <option value="10">10 kg</option>
+        <option value="5">5 kg</option>
+        <option value="45">45 kg</option>
+      </select>
+      <label for="cantidad">Cantidad</label>
+      <input id="cantidad" type="number" inputmode="numeric" min="1" value="1">
+      <label for="precio">Precio por balón (S/)</label>
+      <input id="precio" type="number" inputmode="decimal" min="0" step="0.01">
+      <p id="totalPedido">Total: S/ 0.00</p>
+      <button id="btnGuardarPedido">Guardar pedido</button>
+      <button id="btnCancelarPedido" class="gris">Cerrar</button>
+      <div id="estadoPedido" role="status"></div>
+      <h2 style="margin-top:18px">Últimos pedidos</h2>
+      <div id="historial"></div>
     </section>
 
     <section class="card">
@@ -84,7 +121,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, addDoc, doc, updateDoc, query, orderBy, onSnapshot, serverTimestamp }
+import { getFirestore, collection, addDoc, doc, updateDoc, writeBatch, increment, query, orderBy, limit, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -106,11 +143,16 @@ const clientes = collection(db, "clientes");
 const $ = id => document.getElementById(id);
 const estado = msg => { $("estado").textContent = msg; };
 const estadoBuscar = msg => { $("estadoBuscar").textContent = msg; };
+const estadoPedido = msg => { $("estadoPedido").textContent = msg; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const normalizar = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const fmt = n => (Number(n) || 0).toFixed(2);
 
 let todos = [];
 let editandoId = null;
+let pedidoCliente = null;
+let cancelarHistorial = null;
+let guardandoPedido = false;
 
 // ---- Inicio de sesión ----
 $("btnEntrar").onclick = async () => {
@@ -125,20 +167,25 @@ $("btnEntrar").onclick = async () => {
 $("btnSalir").onclick = () => signOut(auth);
 
 // ---- Lista y búsqueda ----
-function dibujarLista() {
+function filtrados() {
   const q = normalizar($("buscar").value.trim());
-  let lista;
-  if (q) {
-    lista = todos.filter(c => normalizar(`${c.nombre} ${c.telefono} ${c.direccion}`).includes(q));
-    $("tituloLista").textContent = `Resultados (${lista.length})`;
-  } else {
-    lista = todos.slice(0, 10);
-    $("tituloLista").textContent = "Últimos clientes";
-  }
+  const lista = q
+    ? todos.filter(c => normalizar(`${c.nombre} ${c.telefono} ${c.direccion}`).includes(q))
+    : todos.slice(0, 10);
+  return { q, lista };
+}
+
+function dibujarLista() {
+  const { q, lista } = filtrados();
+  $("tituloLista").textContent = q ? `Resultados (${lista.length})` : "Últimos clientes";
   $("lista").innerHTML = lista.map(c =>
     `<div class="cliente"><b>${esc(c.nombre)}</b><br>
-     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección/Mercado: ${esc(c.direccion) || "-"}</small><br>
-     <button class="editar" data-id="${esc(c.id)}">Editar</button></div>`
+     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección: ${esc(c.direccion) || "-"}</small>
+     <p class="resumen">Pedidos: ${c.pedidosCount || 0} | Total: S/ ${fmt(c.totalPedidos)}</p>
+     <div class="acciones">
+       <button class="pedir" data-accion="pedido" data-id="${esc(c.id)}">Pedido</button>
+       <button class="editar" data-accion="editar" data-id="${esc(c.id)}">Editar</button>
+     </div></div>`
   ).join("") || "<small>No hay clientes que mostrar.</small>";
 }
 $("buscar").oninput = dibujarLista;
@@ -147,7 +194,9 @@ $("lista").onclick = e => {
   const b = e.target.closest("button[data-id]");
   if (!b) return;
   const c = todos.find(x => x.id === b.dataset.id);
-  if (c) empezarEdicion(c);
+  if (!c) return;
+  if (b.dataset.accion === "pedido") abrirPedido(c);
+  else empezarEdicion(c);
 };
 
 let cancelarLista = null;
@@ -160,6 +209,7 @@ onAuthStateChanged(auth, user => {
       snap => {
         todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         dibujarLista();
+        refrescarResumen();
       },
       err => estado("No se pudo leer la lista: " + err.message)
     );
@@ -167,6 +217,7 @@ onAuthStateChanged(auth, user => {
     if (cancelarLista) { cancelarLista(); cancelarLista = null; }
     todos = [];
     salirEdicion();
+    cerrarPedido();
     $("buscar").value = "";
     $("pantallaApp").classList.add("oculto");
     $("pantallaLogin").classList.remove("oculto");
@@ -174,7 +225,7 @@ onAuthStateChanged(auth, user => {
   }
 });
 
-// ---- Edición ----
+// ---- Edición de cliente ----
 function empezarEdicion(c) {
   editandoId = c.id;
   $("nombre").value = c.nombre || "";
@@ -196,6 +247,90 @@ function salirEdicion() {
   $("transcripcion").textContent = "";
 }
 $("btnCancelar").onclick = () => { salirEdicion(); estado("Edición cancelada."); };
+
+// ---- Pedidos ----
+function calcularTotal() {
+  const cant = parseInt($("cantidad").value, 10) || 1;
+  const precio = parseFloat($("precio").value) || 0;
+  $("totalPedido").textContent = "Total: S/ " + fmt(cant * precio);
+}
+$("cantidad").oninput = calcularTotal;
+$("precio").oninput = calcularTotal;
+
+function limpiarPedido() {
+  $("marca").value = "";
+  $("peso").value = "10";
+  $("cantidad").value = "1";
+  $("precio").value = "";
+  calcularTotal();
+}
+
+function refrescarResumen() {
+  if (!pedidoCliente) return;
+  const c = todos.find(x => x.id === pedidoCliente.id);
+  if (c) pedidoCliente = c;
+  $("resumenPedido").textContent = `Pedidos: ${pedidoCliente.pedidosCount || 0} | Total: S/ ${fmt(pedidoCliente.totalPedidos)}`;
+}
+
+function abrirPedido(c) {
+  pedidoCliente = c;
+  $("tituloPedido").textContent = "Pedido de " + (c.nombre || "cliente");
+  limpiarPedido();
+  estadoPedido("");
+  refrescarResumen();
+  $("panelPedido").classList.remove("oculto");
+  if (cancelarHistorial) cancelarHistorial();
+  cancelarHistorial = onSnapshot(
+    query(collection(db, "clientes", c.id, "pedidos"), orderBy("fecha", "desc"), limit(5)),
+    snap => {
+      $("historial").innerHTML = snap.docs.map(d => {
+        const p = d.data();
+        const f = p.fecha && p.fecha.toDate ? p.fecha.toDate().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit" }) : "ahora";
+        return `<div class="pedidoFila">${esc(f)} | ${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg a S/ ${fmt(p.precio)} = <b>S/ ${fmt(p.total)}</b></div>`;
+      }).join("") || "<small>Aún no tiene pedidos.</small>";
+    },
+    err => estadoPedido("No se pudo leer el historial: " + err.message)
+  );
+  $("panelPedido").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function cerrarPedido() {
+  if (cancelarHistorial) { cancelarHistorial(); cancelarHistorial = null; }
+  pedidoCliente = null;
+  $("panelPedido").classList.add("oculto");
+  $("historial").innerHTML = "";
+}
+$("btnCancelarPedido").onclick = cerrarPedido;
+
+$("btnGuardarPedido").onclick = async () => {
+  if (!pedidoCliente || guardandoPedido) return;
+  let cant = parseInt($("cantidad").value, 10);
+  if (!cant || cant < 1) cant = 1;
+  const precio = parseFloat($("precio").value);
+  if (isNaN(precio) || precio < 0) { estadoPedido("Falta el precio."); return; }
+  const peso = parseInt($("peso").value, 10);
+  let marca = $("marca").value;
+  let aviso = "";
+  if (!marca) {
+    if (peso === 10) { estadoPedido("Elige la marca."); return; }
+    marca = "Costa";
+    aviso = " (marca Costa por defecto)";
+  }
+  const total = Math.round(cant * precio * 100) / 100;
+  guardandoPedido = true;
+  try {
+    const batch = writeBatch(db);
+    const refPedido = doc(collection(db, "clientes", pedidoCliente.id, "pedidos"));
+    batch.set(refPedido, { marca, peso, cantidad: cant, precio, total, fecha: serverTimestamp() });
+    batch.update(doc(db, "clientes", pedidoCliente.id), { pedidosCount: increment(1), totalPedidos: increment(total) });
+    await batch.commit();
+    limpiarPedido();
+    estadoPedido("Pedido guardado" + aviso + ".");
+  } catch (err) {
+    estadoPedido("No se pudo guardar el pedido: " + err.message);
+  }
+  guardandoPedido = false;
+};
 
 // ---- Interpretar lo dictado ----
 function interpretar(texto) {
@@ -251,11 +386,19 @@ const recBuscar = crearRec($("btnBuscarVoz"), estadoBuscar, texto => {
   t = t.replace(/[.,;]+$/, "").trim();
   $("buscar").value = t;
   dibujarLista();
-  estadoBuscar("Buscando: " + t);
+  const { q, lista } = filtrados();
+  if (q && lista.length === 1) {
+    estadoBuscar("Encontré a " + lista[0].nombre);
+    abrirPedido(lista[0]);
+  } else if (q && lista.length === 0) {
+    estadoBuscar("No encontré a nadie con: " + t);
+  } else {
+    estadoBuscar("Buscando: " + t);
+  }
 });
 $("btnBuscarVoz").onclick = () => { if (recBuscar) recBuscar.start(); };
 
-// ---- Guardar ----
+// ---- Guardar cliente ----
 $("btnGuardar").onclick = async () => {
   const nombre = $("nombre").value.trim();
   if (!nombre) { estado("Falta el nombre del cliente."); return; }
