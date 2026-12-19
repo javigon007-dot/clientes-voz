@@ -188,7 +188,7 @@ function dibujarLista() {
   $("tituloLista").textContent = q ? `Resultados (${lista.length})` : "Últimos clientes";
   $("lista").innerHTML = lista.map(c =>
     `<div class="cliente"><b>${esc(c.nombre)}</b><br>
-     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección: ${esc(c.direccion) || "-"}</small>
+     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección/Mercado: ${esc(c.direccion) || "-"}</small>
      <p class="resumen">Pedidos: ${c.pedidosCount || 0} | Total: S/ ${fmt(c.totalPedidos)}</p>
      <div class="acciones">
        <button class="pedir" data-accion="pedido" data-id="${esc(c.id)}">Pedido</button>
