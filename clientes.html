@@ -137,7 +137,7 @@ function dibujarLista() {
   }
   $("lista").innerHTML = lista.map(c =>
     `<div class="cliente"><b>${esc(c.nombre)}</b><br>
-     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección: ${esc(c.direccion) || "-"}</small><br>
+     <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección/Mercado: ${esc(c.direccion) || "-"}</small><br>
      <button class="editar" data-id="${esc(c.id)}">Editar</button></div>`
   ).join("") || "<small>No hay clientes que mostrar.</small>";
 }
