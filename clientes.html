@@ -484,6 +484,114 @@ $("repSel").onchange = () => {
 };
 dibujarReparto();
 
+  // ---- Deudas ----
+let deudaCliente = null;
+let cancelarDeudaDoc = null;
+let cancelarDeudaHist = null;
+let guardandoDeuda = false;
+const estadoDeuda = msg => { $("estadoDeuda").textContent = msg; };
+
+function pintarSaldo() {
+  if (!deudaCliente) return;
+  $("saldoDeuda").textContent = `Debe: S/ ${fmt(deudaCliente.deudaMonto)} | Envases vacíos: ${deudaCliente.deudaEnvases}`;
+}
+
+function etiquetasDeuda() {
+  const dinero = $("deudaTipo").value === "dinero";
+  $("deudaLabel").textContent = dinero ? "Monto (S/)" : "Cantidad de envases";
+  $("deudaValor").step = dinero ? "0.01" : "1";
+  $("deudaValor").inputMode = dinero ? "decimal" : "numeric";
+}
+$("deudaTipo").onchange = etiquetasDeuda;
+
+function cerrarDeuda() {
+  if (cancelarDeudaDoc) { cancelarDeudaDoc(); cancelarDeudaDoc = null; }
+  if (cancelarDeudaHist) { cancelarDeudaHist(); cancelarDeudaHist = null; }
+  deudaCliente = null;
+  $("panelDeuda").classList.add("oculto");
+  $("deudaHistorial").innerHTML = "";
+}
+$("btnCerrarDeuda").onclick = cerrarDeuda;
+onAuthStateChanged(auth, u => { if (!u) cerrarDeuda(); });
+
+function abrirDeuda(c) {
+  cerrarDeuda();
+  deudaCliente = { id: c.id, deudaMonto: c.deudaMonto || 0, deudaEnvases: c.deudaEnvases || 0 };
+  $("tituloDeuda").textContent = "Deuda de " + (c.nombre || "cliente");
+  $("deudaTipo").value = "dinero";
+  $("deudaMov").value = "debe";
+  $("deudaValor").value = "";
+  $("deudaNota").value = "";
+  etiquetasDeuda();
+  pintarSaldo();
+  estadoDeuda("");
+  $("panelDeuda").classList.remove("oculto");
+  cancelarDeudaDoc = onSnapshot(doc(db, "clientes", c.id), snap => {
+    if (!snap.exists() || !deudaCliente) return;
+    const d = snap.data();
+    deudaCliente.deudaMonto = d.deudaMonto || 0;
+    deudaCliente.deudaEnvases = d.deudaEnvases || 0;
+    pintarSaldo();
+  });
+  cancelarDeudaHist = onSnapshot(
+    query(collection(db, "clientes", c.id, "deudas"), orderBy("fecha", "desc"), limit(8)),
+    snap => {
+      $("deudaHistorial").innerHTML = snap.docs.map(d => {
+        const m = d.data();
+        const f = m.fecha && m.fecha.toDate ? m.fecha.toDate().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit" }) : "ahora";
+        const dinero = m.tipo === "dinero";
+        const que = m.movimiento === "debe" ? "Debe" : (dinero ? "Pagó" : "Devolvió");
+        const cuanto = dinero ? "S/ " + fmt(m.valor) : m.valor + " envase(s)";
+        return `<div class="pedidoFila">${esc(f)} | ${que}: <b>${esc(cuanto)}</b>${m.nota ? " | " + esc(m.nota) : ""}</div>`;
+      }).join("") || "<small>Sin movimientos todavía.</small>";
+    },
+    err => estadoDeuda("No se pudo leer el historial: " + err.message)
+  );
+  $("panelDeuda").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("lista").addEventListener("click", e => {
+  const b = e.target.closest("button[data-deuda]");
+  if (!b) return;
+  const c = todos.find(x => x.id === b.dataset.deuda);
+  if (c) abrirDeuda(c);
+});
+
+$("btnGuardarDeuda").onclick = async () => {
+  if (!deudaCliente || guardandoDeuda) return;
+  const dinero = $("deudaTipo").value === "dinero";
+  const resta = $("deudaMov").value === "paga";
+  let valor = parseFloat($("deudaValor").value);
+  if (isNaN(valor) || valor <= 0) { estadoDeuda(dinero ? "Escribe el monto." : "Escribe la cantidad."); return; }
+  if (dinero) valor = Math.round(valor * 100) / 100;
+  else if (!Number.isInteger(valor)) { estadoDeuda("Los envases deben ser un número entero."); return; }
+  const actual = dinero ? deudaCliente.deudaMonto : deudaCliente.deudaEnvases;
+  if (resta && valor > actual + 0.001) {
+    estadoDeuda("Supera lo que debe (" + (dinero ? "S/ " + fmt(actual) : actual + " envases") + ").");
+    return;
+  }
+  const delta = resta ? -valor : valor;
+  guardandoDeuda = true;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(collection(db, "clientes", deudaCliente.id, "deudas")), {
+      tipo: dinero ? "dinero" : "envases",
+      movimiento: resta ? "paga" : "debe",
+      valor,
+      nota: $("deudaNota").value.trim(),
+      fecha: serverTimestamp()
+    });
+    batch.update(doc(db, "clientes", deudaCliente.id), dinero ? { deudaMonto: increment(delta) } : { deudaEnvases: increment(delta) });
+    await batch.commit();
+    $("deudaValor").value = "";
+    $("deudaNota").value = "";
+    estadoDeuda("Guardado.");
+  } catch (err) {
+    estadoDeuda("No se pudo guardar: " + err.message);
+  }
+  guardandoDeuda = false;
+};
+
 // ---- Interpretar lo dictado ----
 function interpretar(texto) {
   let t = texto.trim();
