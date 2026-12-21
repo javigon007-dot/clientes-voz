@@ -296,7 +296,7 @@ function abrirPedido(c) {
       $("historial").innerHTML = snap.docs.map(d => {
         const p = d.data();
         const f = p.fecha && p.fecha.toDate ? p.fecha.toDate().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit" }) : "ahora";
-        return `<div class="pedidoFila">${esc(f)} | ${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg a S/ ${fmt(p.precio)} = <b>S/ ${fmt(p.total)}</b></div>`;
+        return `<div class="pedidoFila">${esc(f)} | ${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg a S/ ${fmt(p.precio)} = <b>S/ ${fmt(p.total)}</b> | ${esc(p.repartidor || "-")}</b></div>`;
       }).join("") || "<small>Aún no tiene pedidos.</small>";
     },
     err => estadoPedido("No se pudo leer el historial: " + err.message)
