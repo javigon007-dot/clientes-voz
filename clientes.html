@@ -334,7 +334,7 @@ $("btnGuardarPedido").onclick = async () => {
   try {
     const batch = writeBatch(db);
     const refPedido = doc(collection(db, "clientes", pedidoCliente.id, "pedidos"));
-    batch.set(refPedido, { marca, peso, cantidad: cant, precio, total, fecha: serverTimestamp() });
+    batch.set(refPedido, { marca, peso, cantidad: cant, precio, total, repartidor, fecha: serverTimestamp() });
     batch.update(doc(db, "clientes", pedidoCliente.id), { pedidosCount: increment(1), totalPedidos: increment(total) });
     await batch.commit();
     limpiarPedido();
