@@ -20,6 +20,9 @@
   #btnGuardar, #btnEntrar, #btnGuardarPedido { background:var(--acento); }
   .gris { background:#5d6b70; }
   #btnSalir { background:#5d6b70; padding:10px; font-size:14px; margin-top:0; width:auto; float:right; }
+  .pestanas { display:flex; gap:8px; margin-bottom:16px; clear:both; }
+  .pestanas button { margin-top:0; padding:12px; background:#e4e1d8; color:var(--texto); }
+  .pestanas button.activa { background:var(--acento); color:#fff; }
   .acciones { display:flex; gap:8px; }
   .editar, .pedir { width:auto; padding:8px 18px; font-size:14px; margin-top:8px; }
   .editar { background:var(--azul); }
@@ -34,6 +37,10 @@
   #totalPedido { font-size:20px; font-weight:700; margin:14px 0 0; }
   .pedidoFila { padding:8px 0; border-bottom:1px solid var(--linea); font-size:14px; }
   .pedidoFila:last-child { border-bottom:none; }
+  .stats { display:flex; gap:8px; margin-top:14px; }
+  .stat { flex:1; background:var(--fondo); border-radius:12px; padding:12px 6px; text-align:center; }
+  .stat b { display:block; font-size:20px; }
+  .stat small { color:var(--suave); font-size:12px; }
   h2 { font-size:17px; margin:0 0 8px; }
   .oculto { display:none; }
 </style>
@@ -57,80 +64,104 @@
     <button id="btnSalir">Salir</button>
     <h1>Clientes por voz</h1>
 
-    <section class="card">
-      <h2 id="tituloForm">Nuevo cliente</h2>
-      <button id="btnVoz" style="margin-top:0">Pulsa y dicta el cliente</button>
-      <div id="transcripcion"></div>
-      <div id="estado" role="status"></div>
-      <p class="ejemplo">Ejemplo: "cliente Juan Pérez teléfono 987654321 dirección Calle Mercaderes 120"</p>
-      <label for="nombre">Nombre</label>
-      <input id="nombre" autocomplete="off">
-      <label for="telefono">Teléfono</label>
-      <input id="telefono" inputmode="tel" autocomplete="off">
-      <label for="direccion">Dirección/Mercado</label>
-      <input id="direccion" autocomplete="off">
-      <button id="btnGuardar">Guardar cliente</button>
-      <button id="btnCancelar" class="gris oculto">Cancelar edición</button>
-    </section>
+    <div class="pestanas">
+      <button id="tabClientes" class="activa">Clientes</button>
+      <button id="tabReparto">Repartidores</button>
+    </div>
 
-    <section class="card">
-      <h2>Buscar cliente</h2>
-      <input id="buscar" placeholder="Escribe nombre, teléfono o dirección" autocomplete="off">
-      <button id="btnBuscarVoz">Buscar por voz</button>
-      <div id="estadoBuscar" role="status"></div>
-      <p class="ejemplo">Ejemplo: "busca Gloria"</p>
-    </section>
+    <div id="vistaClientes">
 
-    <section class="card oculto" id="panelPedido">
-      <h2 id="tituloPedido">Pedido</h2>
-      <p id="resumenPedido" class="resumen"></p>
-      <label for="marca">Marca</label>
-      <select id="marca">
-        <option value="">Elige la marca</option>
-        <option value="Costa">Costa</option>
-        <option value="New">New</option>
-        <option value="Z">Z</option>
-        <option value="Somos/Aly">Somos/Aly</option>
-        <option value="Llama">Llama</option>
-        <option value="Solgas">Solgas</option>
-      </select>
-      <label for="peso">Peso</label>
-      <select id="peso">
-        <option value="10">10 kg</option>
-        <option value="5">5 kg</option>
-        <option value="45">45 kg</option>
-      </select>
-      <label for="cantidad">Cantidad</label>
-      <input id="cantidad" type="number" inputmode="numeric" min="1" value="1">
-      <label for="precio">Precio por balón (S/)</label>
-      <input id="precio" type="number" inputmode="decimal" min="0" step="0.01">
-      <label for="repartidor">Repartidor</label>
-      <select id="repartidor">
-         <option value="">Elige el repartidor</option>
-        <option value="americo">Américo</option>
-        <option value="adrian">Adrian</option>
-        <option value="jimmy">Jimmy</option>
-        <option value="javier">Javier</option>
-      </select>
-      <p id="totalPedido">Total: S/ 0.00</p>
-      <button id="btnGuardarPedido">Guardar pedido</button>
-      <button id="btnCancelarPedido" class="gris">Cerrar</button>
-      <div id="estadoPedido" role="status"></div>
-      <h2 style="margin-top:18px">Últimos pedidos</h2>
-      <div id="historial"></div>
-    </section>
+      <section class="card">
+        <h2 id="tituloForm">Nuevo cliente</h2>
+        <button id="btnVoz" style="margin-top:0">Pulsa y dicta el cliente</button>
+        <div id="transcripcion"></div>
+        <div id="estado" role="status"></div>
+        <p class="ejemplo">Ejemplo: "cliente Juan Pérez teléfono 987654321 dirección Calle Mercaderes 120"</p>
+        <label for="nombre">Nombre</label>
+        <input id="nombre" autocomplete="off">
+        <label for="telefono">Teléfono</label>
+        <input id="telefono" inputmode="tel" autocomplete="off">
+        <label for="direccion">Dirección/Mercado</label>
+        <input id="direccion" autocomplete="off">
+        <button id="btnGuardar">Guardar cliente</button>
+        <button id="btnCancelar" class="gris oculto">Cancelar edición</button>
+      </section>
 
-    <section class="card">
-      <h2 id="tituloLista">Últimos clientes</h2>
-      <div id="lista"></div>
-    </section>
+      <section class="card">
+        <h2>Buscar cliente</h2>
+        <input id="buscar" placeholder="Escribe nombre, teléfono o dirección" autocomplete="off">
+        <button id="btnBuscarVoz">Buscar por voz</button>
+        <div id="estadoBuscar" role="status"></div>
+        <p class="ejemplo">Ejemplo: "busca Gloria"</p>
+      </section>
+
+      <section class="card oculto" id="panelPedido">
+        <h2 id="tituloPedido">Pedido</h2>
+        <p id="resumenPedido" class="resumen"></p>
+        <label for="marca">Marca</label>
+        <select id="marca">
+          <option value="">Elige la marca</option>
+          <option value="Costa">Costa</option>
+          <option value="New">New</option>
+          <option value="Z">Z</option>
+          <option value="Somos/VJ">Somos/VJ</option>
+          <option value="Somos/Aly">Somos/Aly</option>
+          <option value="Llama">Llama</option>
+          <option value="Solgas">Solgas</option>
+        </select>
+        <label for="peso">Peso</label>
+        <select id="peso">
+          <option value="10">10 kg</option>
+          <option value="5">5 kg</option>
+          <option value="45">45 kg</option>
+        </select>
+        <label for="cantidad">Cantidad</label>
+        <input id="cantidad" type="number" inputmode="numeric" min="1" value="1">
+        <label for="precio">Precio por balón (S/)</label>
+        <input id="precio" type="number" inputmode="decimal" min="0" step="0.01">
+        <label for="repartidor">Repartidor</label>
+        <select id="repartidor"></select>
+        <p id="totalPedido">Total: S/ 0.00</p>
+        <button id="btnGuardarPedido">Guardar pedido</button>
+        <button id="btnCancelarPedido" class="gris">Cerrar</button>
+        <div id="estadoPedido" role="status"></div>
+        <h2 style="margin-top:18px">Últimos pedidos</h2>
+        <div id="historial"></div>
+      </section>
+
+      <section class="card">
+        <h2 id="tituloLista">Últimos clientes</h2>
+        <div id="lista"></div>
+      </section>
+
+    </div>
+
+    <div id="vistaReparto" class="oculto">
+      <section class="card">
+        <h2>Entregas por repartidor</h2>
+        <label for="repSel">Repartidor</label>
+        <select id="repSel"></select>
+        <label for="repPeriodo">Periodo</label>
+        <select id="repPeriodo">
+          <option value="hoy">Hoy</option>
+          <option value="semana">Esta semana</option>
+          <option value="mes">Este mes</option>
+          <option value="todo">Todo</option>
+        </select>
+        <div id="repResumen"></div>
+      </section>
+      <section class="card">
+        <h2>Detalle</h2>
+        <div id="repLista"></div>
+      </section>
+    </div>
   </div>
 
 </main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, addDoc, doc, updateDoc, writeBatch, increment, query, orderBy, limit, onSnapshot, serverTimestamp }
+import { getFirestore, collection, addDoc, doc, updateDoc, writeBatch, increment, query, where, orderBy, limit, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -143,6 +174,9 @@ const firebaseConfig = {
   messagingSenderId: "245185756294",
   appId: "1:245185756294:web:9878be7d55dd442971a507"
 };
+
+// Para agregar un repartidor, añade su nombre a esta lista
+const REPARTIDORES = ["Américo", "Adrian", "Jimmy", "Javier"];
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -162,6 +196,17 @@ let editandoId = null;
 let pedidoCliente = null;
 let cancelarHistorial = null;
 let guardandoPedido = false;
+let repPedidos = [];
+let cancelarReparto = null;
+
+// ---- Listas de repartidores ----
+function llenarRepartidores() {
+  const ops = REPARTIDORES.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+  const base = '<option value="">Elige el repartidor</option>';
+  $("repartidor").innerHTML = base + ops;
+  $("repSel").innerHTML = base + ops;
+}
+llenarRepartidores();
 
 // ---- Inicio de sesión ----
 $("btnEntrar").onclick = async () => {
@@ -174,6 +219,17 @@ $("btnEntrar").onclick = async () => {
   }
 };
 $("btnSalir").onclick = () => signOut(auth);
+
+// ---- Pestañas ----
+function mostrarVista(v) {
+  const rep = v === "reparto";
+  $("vistaClientes").classList.toggle("oculto", rep);
+  $("vistaReparto").classList.toggle("oculto", !rep);
+  $("tabClientes").classList.toggle("activa", !rep);
+  $("tabReparto").classList.toggle("activa", rep);
+}
+$("tabClientes").onclick = () => mostrarVista("clientes");
+$("tabReparto").onclick = () => mostrarVista("reparto");
 
 // ---- Lista y búsqueda ----
 function filtrados() {
@@ -224,10 +280,15 @@ onAuthStateChanged(auth, user => {
     );
   } else {
     if (cancelarLista) { cancelarLista(); cancelarLista = null; }
+    if (cancelarReparto) { cancelarReparto(); cancelarReparto = null; }
     todos = [];
+    repPedidos = [];
     salirEdicion();
     cerrarPedido();
     $("buscar").value = "";
+    $("repSel").value = "";
+    dibujarReparto();
+    mostrarVista("clientes");
     $("pantallaApp").classList.add("oculto");
     $("pantallaLogin").classList.remove("oculto");
     $("estadoLogin").textContent = "";
@@ -296,7 +357,7 @@ function abrirPedido(c) {
       $("historial").innerHTML = snap.docs.map(d => {
         const p = d.data();
         const f = p.fecha && p.fecha.toDate ? p.fecha.toDate().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit" }) : "ahora";
-        return `<div class="pedidoFila">${esc(f)} | ${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg a S/ ${fmt(p.precio)} = <b>S/ ${fmt(p.total)}</b> | ${esc(p.repartidor || "-")}</b></div>`;
+        return `<div class="pedidoFila">${esc(f)} | ${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg a S/ ${fmt(p.precio)} = <b>S/ ${fmt(p.total)}</b> | ${esc(p.repartidor || "-")}</div>`;
       }).join("") || "<small>Aún no tiene pedidos.</small>";
     },
     err => estadoPedido("No se pudo leer el historial: " + err.message)
@@ -326,15 +387,17 @@ $("btnGuardarPedido").onclick = async () => {
     marca = "Costa";
     aviso = " (marca Costa por defecto)";
   }
-  const selRep = $("repartidor");
-  if (!selRep.value) { estadoPedido("Elige el repartidor."); return; }
-  const repartidor = selRep.options[selRep.selectedIndex].text;
+  const repartidor = $("repartidor").value;
+  if (!repartidor) { estadoPedido("Elige el repartidor."); return; }
   const total = Math.round(cant * precio * 100) / 100;
+  const datos = { marca, peso, cantidad: cant, precio, total, repartidor };
   guardandoPedido = true;
   try {
     const batch = writeBatch(db);
-    const refPedido = doc(collection(db, "clientes", pedidoCliente.id, "pedidos"));
-    batch.set(refPedido, { marca, peso, cantidad: cant, precio, total, repartidor, fecha: serverTimestamp() });
+    const refHistorial = doc(collection(db, "clientes", pedidoCliente.id, "pedidos"));
+    const refReporte = doc(collection(db, "pedidos"));
+    batch.set(refHistorial, { ...datos, fecha: serverTimestamp() });
+    batch.set(refReporte, { ...datos, clienteId: pedidoCliente.id, clienteNombre: pedidoCliente.nombre || "", fecha: serverTimestamp() });
     batch.update(doc(db, "clientes", pedidoCliente.id), { pedidosCount: increment(1), totalPedidos: increment(total) });
     await batch.commit();
     limpiarPedido();
@@ -345,6 +408,56 @@ $("btnGuardarPedido").onclick = async () => {
   guardandoPedido = false;
 };
 
+// ---- Reporte por repartidor ----
+function inicioPeriodo(p) {
+  const n = new Date();
+  const hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  if (p === "hoy") return hoy;
+  if (p === "semana") return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - ((hoy.getDay() + 6) % 7));
+  if (p === "mes") return new Date(n.getFullYear(), n.getMonth(), 1);
+  return null;
+}
+
+function dibujarReparto() {
+  if (!$("repSel").value) {
+    $("repResumen").innerHTML = '<p class="ejemplo">Elige un repartidor para ver sus entregas.</p>';
+    $("repLista").innerHTML = "";
+    return;
+  }
+  const inicio = inicioPeriodo($("repPeriodo").value);
+  const filas = repPedidos
+    .map(p => ({ ...p, f: p.fecha && p.fecha.toDate ? p.fecha.toDate() : new Date() }))
+    .filter(p => !inicio || p.f >= inicio)
+    .sort((a, b) => b.f - a.f);
+  const balones = filas.reduce((s, p) => s + (Number(p.cantidad) || 0), 0);
+  const monto = Math.round(filas.reduce((s, p) => s + (Number(p.total) || 0), 0) * 100) / 100;
+  $("repResumen").innerHTML =
+    `<div class="stats">
+       <div class="stat"><b>${filas.length}</b><small>Pedidos entregados</small></div>
+       <div class="stat"><b>${balones}</b><small>Balones</small></div>
+       <div class="stat"><b>S/ ${fmt(monto)}</b><small>Monto recolectado</small></div>
+     </div>`;
+  $("repLista").innerHTML = filas.map(p => {
+    const f = p.f.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return `<div class="pedidoFila">${esc(f)} | <b>${esc(p.clienteNombre || "-")}</b><br>${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg = <b>S/ ${fmt(p.total)}</b></div>`;
+  }).join("") || "<small>No hay pedidos en este periodo.</small>";
+}
+
+$("repPeriodo").onchange = dibujarReparto;
+$("repSel").onchange = () => {
+  if (cancelarReparto) { cancelarReparto(); cancelarReparto = null; }
+  repPedidos = [];
+  const nombre = $("repSel").value;
+  dibujarReparto();
+  if (!nombre) return;
+  cancelarReparto = onSnapshot(
+    query(collection(db, "pedidos"), where("repartidor", "==", nombre)),
+    snap => { repPedidos = snap.docs.map(d => d.data()); dibujarReparto(); },
+    err => { $("repLista").textContent = "No se pudo leer: " + err.message; }
+  );
+};
+dibujarReparto();
+
 // ---- Interpretar lo dictado ----
 function interpretar(texto) {
   let t = texto.trim();
@@ -353,7 +466,7 @@ function interpretar(texto) {
   const reglas = [
     ["nombre", /cliente|nombre/i],
     ["telefono", /tel[eé]fono|celular|n[uú]mero/i],
-    ["direccion", /direcci[oó]n|domicilio|vive en/i]
+    ["direccion", /direcci[oó]n|domicilio|mercado|vive en/i]
   ];
   const marcas = [];
   for (const [campo, rx] of reglas) {
