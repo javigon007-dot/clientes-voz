@@ -326,6 +326,9 @@ $("btnGuardarPedido").onclick = async () => {
     marca = "Costa";
     aviso = " (marca Costa por defecto)";
   }
+  const selRep = $("repartidor");
+  if (!selRep.value) { estadoPedido("Elige el repartidor."); return; }
+  const repartidor = selRep.options[selRep.selectedIndex].text;
   const total = Math.round(cant * precio * 100) / 100;
   guardandoPedido = true;
   try {
