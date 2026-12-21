@@ -128,7 +128,31 @@
         <h2 style="margin-top:18px">Últimos pedidos</h2>
         <div id="historial"></div>
       </section>
-
+      
+      <section class="card oculto" id="panelDeuda">
+        <h2 id="tituloDeuda">Deuda</h2>
+        <p id="saldoDeuda" class="resumen" style="color:#c8402b"></p>
+        <label for="deudaTipo">Tipo</label>
+        <select id="deudaTipo">
+          <option value="dinero">Dinero</option>
+          <option value="envases">Envases vacíos</option>
+        </select>
+        <label for="deudaMov">Movimiento</label>
+        <select id="deudaMov">
+          <option value="debe">Queda debiendo</option>
+          <option value="paga">Pagó o devolvió</option>
+        </select>
+        <label id="deudaLabel" for="deudaValor">Monto (S/)</label>
+        <input id="deudaValor" type="number" inputmode="decimal" min="0" step="0.01">
+        <label for="deudaNota">Nota (opcional)</label>
+        <input id="deudaNota" placeholder="Ej: 2 de 10 kg Costa" autocomplete="off">
+        <button id="btnGuardarDeuda" style="background:#0f6b5c">Guardar</button>
+        <button id="btnCerrarDeuda" class="gris">Cerrar</button>
+        <div id="estadoDeuda" role="status"></div>
+        <h2 style="margin-top:18px">Últimos movimientos</h2>
+        <div id="deudaHistorial"></div>
+      </section>
+      
       <section class="card">
         <h2 id="tituloLista">Últimos clientes</h2>
         <div id="lista"></div>
