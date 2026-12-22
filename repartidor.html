@@ -448,6 +448,7 @@ onAuthStateChanged(auth, user => {
         .sort((a, b) => ((a.creado && a.creado.seconds) || 9e9) - ((b.creado && b.creado.seconds) || 9e9));
       dibujarEnvios();
       revisarTimbre();
+           estadoBuscar("Envíos para " + nombreRep + ": " + envios.length);
     },
     err => estadoBuscar("No se pudieron leer los envíos: " + err.message)
   );
