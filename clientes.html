@@ -67,6 +67,7 @@
     <div class="pestanas">
       <button id="tabClientes" class="activa">Clientes</button>
       <button id="tabReparto">Repartidores</button>
+      <button id="tabEnvios">Envíos</button>
     </div>
 
     <div id="vistaClientes">
@@ -123,6 +124,7 @@
         <select id="repartidor"></select>
         <p id="totalPedido">Total: S/ 0.00</p>
         <button id="btnGuardarPedido">Guardar pedido</button>
+        <button id="btnEnviarRep" style="background:#2b5f8a">Enviar al repartidor</button>
         <button id="btnCancelarPedido" class="gris">Cerrar</button>
         <div id="estadoPedido" role="status"></div>
         <h2 style="margin-top:18px">Últimos pedidos</h2>
@@ -160,6 +162,13 @@
 
     </div>
 
+    <div id="vistaEnvios" class="oculto">
+      <section class="card">
+        <h2>Envíos a repartidores</h2>
+        <div id="listaEnvios"></div>
+      </section>
+    </div>
+    
     <div id="vistaReparto" class="oculto">
       <section class="card">
         <h2>Entregas por repartidor</h2>
@@ -246,14 +255,16 @@ $("btnSalir").onclick = () => signOut(auth);
 
 // ---- Pestañas ----
 function mostrarVista(v) {
-  const rep = v === "reparto";
-  $("vistaClientes").classList.toggle("oculto", rep);
-  $("vistaReparto").classList.toggle("oculto", !rep);
-  $("tabClientes").classList.toggle("activa", !rep);
-  $("tabReparto").classList.toggle("activa", rep);
+  $("vistaClientes").classList.toggle("oculto", v !== "clientes");
+  $("vistaReparto").classList.toggle("oculto", v !== "reparto");
+  $("vistaEnvios").classList.toggle("oculto", v !== "envios");
+  $("tabClientes").classList.toggle("activa", v === "clientes");
+  $("tabReparto").classList.toggle("activa", v === "reparto");
+  $("tabEnvios").classList.toggle("activa", v === "envios");
 }
 $("tabClientes").onclick = () => mostrarVista("clientes");
 $("tabReparto").onclick = () => mostrarVista("reparto");
+$("tabEnvios").onclick = () => mostrarVista("envios");
 
 // ---- Lista y búsqueda ----
 function filtrados() {
@@ -592,6 +603,63 @@ $("btnGuardarDeuda").onclick = async () => {
   guardandoDeuda = false;
 };
 
+// ---- Envíos a repartidores ----
+let cancelarEnvios = null;
+const ETIQUETAS = { pendiente: "Pendiente", en_camino: "En camino", entregado: "Entregado" };
+const COLORES = { pendiente: "#c8402b", en_camino: "#b7791f", entregado: "#1f8a4c" };
+const hora = t => t && t.toDate ? t.toDate().toLocaleString("es-PE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "ahora";
+
+$("btnEnviarRep").onclick = async () => {
+  if (!pedidoCliente) return;
+  let cant = parseInt($("cantidad").value, 10);
+  if (!cant || cant < 1) cant = 1;
+  const precio = parseFloat($("precio").value);
+  if (isNaN(precio) || precio < 0) { estadoPedido("Falta el precio."); return; }
+  const peso = parseInt($("peso").value, 10);
+  let marca = $("marca").value;
+  if (!marca) {
+    if (peso === 10) { estadoPedido("Elige la marca."); return; }
+    marca = "Costa";
+  }
+  const repartidor = $("repartidor").value;
+  if (!repartidor) { estadoPedido("Elige el repartidor."); return; }
+  try {
+    await addDoc(collection(db, "entregas"), {
+      clienteId: pedidoCliente.id,
+      clienteNombre: pedidoCliente.nombre || "",
+      telefono: pedidoCliente.telefono || "",
+      direccion: pedidoCliente.direccion || "",
+      marca, peso, cantidad: cant, precio,
+      repartidor, estado: "pendiente", creado: serverTimestamp()
+    });
+    limpiarPedido();
+    estadoPedido("Enviado a " + repartidor + ". Sigue su estado en la pestaña Envíos.");
+  } catch (err) {
+    estadoPedido("No se pudo enviar: " + err.message);
+  }
+};
+
+onAuthStateChanged(auth, user => {
+  if (cancelarEnvios) { cancelarEnvios(); cancelarEnvios = null; }
+  $("listaEnvios").innerHTML = "";
+  if (!user) return;
+  cancelarEnvios = onSnapshot(
+    query(collection(db, "entregas"), orderBy("creado", "desc"), limit(30)),
+    snap => {
+      $("listaEnvios").innerHTML = snap.docs.map(d => {
+        const e = d.data();
+        let tiempos = "Enviado " + hora(e.creado);
+        if (e.fechaEnCamino) tiempos += " | En camino " + hora(e.fechaEnCamino);
+        if (e.fechaEntrega) tiempos += " | Entregado " + hora(e.fechaEntrega);
+        return `<div class="pedidoFila"><b>${esc(e.clienteNombre)}</b> | ${esc(e.repartidor)}
+          <span style="color:${COLORES[e.estado] || "#5d6b70"};font-weight:700"> ${esc(ETIQUETAS[e.estado] || e.estado)}</span><br>
+          ${esc(e.cantidad)} x ${esc(e.marca)} ${esc(e.peso)} kg a S/ ${fmt(e.precio)}<br><small>${esc(tiempos)}</small></div>`;
+      }).join("") || "<small>Aún no has enviado pedidos.</small>";
+    },
+    err => { $("listaEnvios").textContent = "No se pudo leer: " + err.message; }
+  );
+});
+  
 // ---- Interpretar lo dictado ----
 function interpretar(texto) {
   let t = texto.trim();
