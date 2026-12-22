@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repartidor</title>
+  .envio { padding:12px; margin-bottom:10px; border:2px solid var(--rojo); border-radius:12px; }
+  .envio.enCamino { border-color:#b7791f; }
+  .badge { font-size:12px; font-weight:700; padding:2px 8px; border-radius:8px; background:var(--rojo); color:#fff; }
+  .envio.enCamino .badge { background:#b7791f; }
 <style>
   :root { --fondo:#f3f1ec; --tarjeta:#fff; --texto:#1d2a2f; --suave:#5d6b70; --linea:#dcd8cf; --acento:#0f6b5c; --voz-activa:#1f8a4c; --azul:#2b5f8a; --rojo:#c8402b; }
   * { box-sizing: border-box; }
@@ -53,6 +57,11 @@
   <div id="pantallaApp" class="oculto">
     <button id="btnSalir">Salir</button>
     <h1 id="saludo">Hola</h1>
+    <button id="btnSonido" style="background:#c8402b;margin-top:0">Toca aquí para activar el sonido</button>
+    <section class="card oculto" id="cardEnvios">
+      <h2>Mis envíos</h2>
+      <div id="envios"></div>
+    </section>
 
     <section class="card">
       <h2>Mi día de hoy</h2>
@@ -293,6 +302,7 @@ function refrescarDeuda() {
 }
 
 function abrirPedido(c) {
+  envioActual = null;
   pedidoCliente = c;
   $("tituloPedido").textContent = "Pedido de " + (c.nombre || "cliente");
   limpiarPedido();
@@ -351,7 +361,11 @@ $("btnGuardarPedido").onclick = async () => {
       batch.set(doc(collection(db, "clientes", id, "deudas")), { tipo: "envases", movimiento: "debe", valor: envDebe, nota, fecha: serverTimestamp() });
     }
     batch.update(doc(db, "clientes", id), cambios);
+    if (envioActual && envioActual.clienteId === id) {
+      batch.update(doc(db, "entregas", envioActual.id), { estado: "entregado", fechaEntrega: serverTimestamp() });
+    }
     await batch.commit();
+    envioActual = null;
     limpiarPedido();
     estadoPedido("Pedido guardado" + aviso + ".");
   } catch (err) {
@@ -360,6 +374,111 @@ $("btnGuardarPedido").onclick = async () => {
   guardando = false;
 };
 
+// ---- Envíos asignados ----
+let audioCtx = null;
+let timbre = null;
+let envios = [];
+let envioActual = null;
+let cancelarEnvios = null;
+
+function sonar() {
+  if (!audioCtx) return;
+  [0, 0.35, 0.7].forEach(t => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "square";
+    o.frequency.value = 880;
+    g.gain.value = 0.25;
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.start(audioCtx.currentTime + t);
+    o.stop(audioCtx.currentTime + t + 0.2);
+  });
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+}
+
+function pantallaEncendida() {
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+}
+
+$("btnSonido").onclick = () => {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+    sonar();
+  } catch (e) {}
+  pantallaEncendida();
+  $("btnSonido").textContent = "Sonido activado";
+  $("btnSonido").style.background = "#1f8a4c";
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && audioCtx) pantallaEncendida();
+});
+
+function revisarTimbre() {
+  const hay = envios.some(e => e.estado === "pendiente");
+  if (hay && !timbre) { sonar(); timbre = setInterval(sonar, 4000); }
+  if (!hay && timbre) { clearInterval(timbre); timbre = null; }
+}
+
+function dibujarEnvios() {
+  $("cardEnvios").classList.toggle("oculto", envios.length === 0);
+  $("envios").innerHTML = envios.map(e => {
+    const camino = e.estado === "en_camino";
+    return `<div class="envio${camino ? " enCamino" : ""}">
+      <b>${esc(e.clienteNombre)}</b> <span class="badge">${camino ? "En camino" : "Nuevo"}</span><br>
+      <small>${esc(e.cantidad)} x ${esc(e.marca)} ${esc(e.peso)} kg a S/ ${fmt(e.precio)}<br>
+      Tel: ${esc(e.telefono) || "-"}<br>Dirección/Mercado: ${esc(e.direccion) || "-"}</small><br>
+      <button class="pedir" data-envio="${esc(e.id)}" data-accion="${camino ? "entregar" : "leido"}">${camino ? "Entregado" : "Leído, voy en camino"}</button></div>`;
+  }).join("");
+}
+
+onAuthStateChanged(auth, user => {
+  if (cancelarEnvios) { cancelarEnvios(); cancelarEnvios = null; }
+  if (timbre) { clearInterval(timbre); timbre = null; }
+  envios = [];
+  dibujarEnvios();
+  if (!user || !nombreRep) return;
+  cancelarEnvios = onSnapshot(
+    query(collection(db, "entregas"), where("repartidor", "==", nombreRep)),
+    snap => {
+      envios = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .filter(e => e.estado !== "entregado")
+        .sort((a, b) => ((a.creado && a.creado.seconds) || 9e9) - ((b.creado && b.creado.seconds) || 9e9));
+      dibujarEnvios();
+      revisarTimbre();
+    },
+    err => estadoBuscar("No se pudieron leer los envíos: " + err.message)
+  );
+});
+
+$("envios").onclick = async e => {
+  const b = e.target.closest("button[data-envio]");
+  if (!b) return;
+  const envio = envios.find(x => x.id === b.dataset.envio);
+  if (!envio) return;
+  if (b.dataset.accion === "leido") {
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "entregas", envio.id), { estado: "en_camino", fechaEnCamino: serverTimestamp() });
+      await batch.commit();
+    } catch (err) {
+      estadoBuscar("No se pudo marcar: " + err.message);
+    }
+    return;
+  }
+  const c = todos.find(x => x.id === envio.clienteId);
+  if (!c) { estadoBuscar("No encuentro al cliente de este envío."); return; }
+  abrirPedido(c);
+  envioActual = envio;
+  $("marca").value = envio.marca || "";
+  $("peso").value = String(envio.peso || 10);
+  $("cantidad").value = envio.cantidad || 1;
+  $("precio").value = envio.precio ?? "";
+  calcularTotal();
+  estadoPedido("Confirma el pago y toca Guardar pedido para marcarlo como entregado.");
+};
+  
 // ---- Búsqueda por voz ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
