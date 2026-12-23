@@ -471,12 +471,16 @@ function dibujarReparto() {
   let efectivo = 0;
   let yape = 0;
   peds.forEach(p => {
-    const m = Number(p.pagado ?? p.total) || 0;
-    if (p.metodo === "yape") yape += m; else efectivo += m;
+    const partes = (x, base) => (x.efectivo !== undefined || x.yape !== undefined)
+    ? [Number(x.efectivo) || 0, Number(x.yape) || 0]
+    : (x.metodo === "yape" ? [0, base] : [base, 0]);
+  peds.forEach(p => {
+    const [e, y] = partes(p, Number(p.pagado ?? p.total) || 0);
+    efectivo += e; yape += y;
   });
   cobs.forEach(c => {
-    const m = Number(c.monto) || 0;
-    if (c.metodo === "yape") yape += m; else efectivo += m;
+    const [e, y] = partes(c, Number(c.monto) || 0);
+    efectivo += e; yape += y;
   });
   const balones = peds.reduce((s, p) => s + (Number(p.cantidad) || 0), 0);
   $("repResumen").innerHTML =
@@ -488,11 +492,14 @@ function dibujarReparto() {
        <div class="stat"><b>S/ ${fmt(efectivo)}</b><small>Efectivo</small></div>
        <div class="stat"><b>S/ ${fmt(yape)}</b><small>Yape/Plin</small></div>
      </div>`;
+  const medio = x => x.metodo === "mixto"
+    ? "Efectivo S/ " + fmt(x.efectivo) + " + Yape/Plin S/ " + fmt(x.yape)
+    : (x.metodo === "yape" ? "Yape/Plin" : "Efectivo");
   const filas = [
     ...peds.map(p => ({ f: p.f, html:
-      `<b>${esc(p.clienteNombre || "-")}</b>${p.metodo === "yape" ? " | Yape/Plin" : ""}<br>${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg = <b>S/ ${fmt(p.total)}</b>${p.pagado !== undefined && p.pagado < p.total ? " | pagó S/ " + fmt(p.pagado) : ""}` })),
+      `<b>${esc(p.clienteNombre || "-")}</b>${p.metodo === "yape" || p.metodo === "mixto" ? " | " + esc(medio(p)) : ""}<br>${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg = <b>S/ ${fmt(p.total)}</b>${p.pagado !== undefined && p.pagado < p.total ? " | pagó S/ " + fmt(p.pagado) : ""}` })),
     ...cobs.map(c => ({ f: c.f, html:
-      `<b>${esc(c.clienteNombre || "-")}</b> | Cobro de deuda<br>S/ ${fmt(c.monto)} (${c.metodo === "yape" ? "Yape/Plin" : "Efectivo"})${c.envases > 0 ? " + " + esc(c.envases) + " envase(s)" : ""}` }))
+      `<b>${esc(c.clienteNombre || "-")}</b> | Cobro de deuda<br>S/ ${fmt(c.monto)} (${esc(medio(c))})${c.envases > 0 ? " + " + esc(c.envases) + " envase(s)" : ""}` }))
   ].sort((a, b) => b.f - a.f);
   $("repLista").innerHTML = filas.map(x => {
     const f = x.f.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
