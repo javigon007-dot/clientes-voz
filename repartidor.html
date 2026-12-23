@@ -119,7 +119,13 @@
         <select id="metodo">
           <option value="efectivo">Efectivo</option>
           <option value="yape">Yape/Plin</option>
+          <option value="mixto">Parte en efectivo y parte en Yape/Plin</option>
         </select>
+        <div id="cajaYapeParte" class="oculto">
+          <label for="yapeParte">De lo que pagó, en Yape/Plin (S/)</label>
+          <input id="yapeParte" type="number" inputmode="decimal" min="0" step="0.01">
+          <p id="restoEfectivo" class="ejemplo"></p>
+        </div>
       </div>
       <label for="envDebe">Envases vacíos que debe (opcional)</label>
       <input id="envDebe" type="number" inputmode="numeric" min="0" value="0">
@@ -138,7 +144,13 @@
       <select id="cobroMetodo">
         <option value="efectivo">Efectivo</option>
         <option value="yape">Yape/Plin</option>
+        <option value="mixto">Parte en efectivo y parte en Yape/Plin</option>
       </select>
+      <div id="cajaCobroYape" class="oculto">
+        <label for="cobroYape">De ese monto, en Yape/Plin (S/)</label>
+        <input id="cobroYape" type="number" inputmode="decimal" min="0" step="0.01">
+        <p id="cobroResto" class="ejemplo"></p>
+      </div>
       <label for="cobroEnvases">Envases vacíos que devuelve</label>
       <input id="cobroEnvases" type="number" inputmode="numeric" min="0" value="0">
       <button id="btnGuardarCobro">Guardar cobro</button>
@@ -177,7 +189,7 @@ const REPARTIDORES = {
   "jimmy@clientes.com": "Jimmy",
   "javier@clientes.com": "Javier"
 };
-const METODOS = { efectivo: "Efectivo", yape: "Yape/Plin" };
+const METODOS = { efectivo: "Efectivo", yape: "Yape/Plin", mixto: "Efectivo y Yape/Plin" };
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -190,6 +202,7 @@ const estadoCobro = msg => { $("estadoCobro").textContent = msg; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const normalizar = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const fmt = n => (Number(n) || 0).toFixed(2);
+const redondear = n => Math.round(n * 100) / 100;
 
 let nombreRep = null;
 let todos = [];
@@ -273,6 +286,10 @@ onAuthStateChanged(auth, user => {
 
 // ---- Mi día ----
 const fechaDe = x => x.fecha && x.fecha.toDate ? x.fecha.toDate() : new Date();
+const partes = (x, base) => (x.efectivo !== undefined || x.yape !== undefined)
+  ? [Number(x.efectivo) || 0, Number(x.yape) || 0]
+  : (x.metodo === "yape" ? [0, base] : [base, 0]);
+
 function pintarDia() {
   const n = new Date();
   const hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
@@ -280,12 +297,12 @@ function pintarDia() {
   let efectivo = 0;
   let yape = 0;
   peds.forEach(p => {
-    const m = Number(p.pagado ?? p.total) || 0;
-    if (p.metodo === "yape") yape += m; else efectivo += m;
+    const [e, y] = partes(p, Number(p.pagado ?? p.total) || 0);
+    efectivo += e; yape += y;
   });
   diaCob.filter(c => fechaDe(c) >= hoy).forEach(c => {
-    const m = Number(c.monto) || 0;
-    if (c.metodo === "yape") yape += m; else efectivo += m;
+    const [e, y] = partes(c, Number(c.monto) || 0);
+    efectivo += e; yape += y;
   });
   $("diaPedidos").textContent = peds.length;
   $("diaMonto").textContent = "S/ " + fmt(efectivo);
@@ -337,17 +354,24 @@ $("lista").onclick = e => {
 function calcularTotal() {
   const cant = parseInt($("cantidad").value, 10) || 1;
   const precio = parseFloat($("precio").value) || 0;
-  const total = Math.round(cant * precio * 100) / 100;
+  const total = redondear(cant * precio);
   const tipo = $("pagoTipo").value;
+  const hayPago = tipo !== "deuda";
   $("cajaPagado").classList.toggle("oculto", tipo !== "parte");
-  $("cajaMetodo").classList.toggle("oculto", tipo === "deuda");
+  $("cajaMetodo").classList.toggle("oculto", !hayPago);
+  const mixto = hayPago && $("metodo").value === "mixto";
+  $("cajaYapeParte").classList.toggle("oculto", !mixto);
   let debe = 0;
   if (tipo === "deuda") debe = total;
-  else if (tipo === "parte") debe = Math.max(0, Math.round((total - (parseFloat($("pagado").value) || 0)) * 100) / 100);
+  else if (tipo === "parte") debe = Math.max(0, redondear(total - (parseFloat($("pagado").value) || 0)));
   $("totalPedido").textContent = "Total: S/ " + fmt(total) + (debe > 0 ? " | Queda debiendo: S/ " + fmt(debe) : "");
+  const pagadoAhora = tipo === "todo" ? total : tipo === "parte" ? (parseFloat($("pagado").value) || 0) : 0;
+  const ya = parseFloat($("yapeParte").value) || 0;
+  $("restoEfectivo").textContent = (mixto && pagadoAhora > 0) ? "En efectivo: S/ " + fmt(Math.max(0, pagadoAhora - ya)) : "";
 }
-["cantidad", "precio", "pagado"].forEach(id => { $(id).oninput = calcularTotal; });
+["cantidad", "precio", "pagado", "yapeParte"].forEach(id => { $(id).oninput = calcularTotal; });
 $("pagoTipo").onchange = calcularTotal;
+$("metodo").onchange = calcularTotal;
 
 function limpiarPedido() {
   $("marca").value = "";
@@ -357,6 +381,7 @@ function limpiarPedido() {
   $("pagoTipo").value = "todo";
   $("pagado").value = "";
   $("metodo").value = "efectivo";
+  $("yapeParte").value = "";
   $("envDebe").value = "0";
   calcularTotal();
 }
@@ -399,19 +424,29 @@ $("btnGuardarPedido").onclick = async () => {
     marca = "Costa";
     aviso = " (marca Costa por defecto)";
   }
-  const total = Math.round(cant * precio * 100) / 100;
+  const total = redondear(cant * precio);
   const tipoPago = $("pagoTipo").value;
   let pagado = total;
   if (tipoPago === "deuda") pagado = 0;
   if (tipoPago === "parte") {
-    pagado = Math.round((parseFloat($("pagado").value) || 0) * 100) / 100;
+    pagado = redondear(parseFloat($("pagado").value) || 0);
     if (pagado <= 0 || pagado >= total) { estadoPedido("Si pagó una parte, el monto debe ser mayor que 0 y menor que el total."); return; }
   }
-  const debeMonto = Math.round((total - pagado) * 100) / 100;
+  const debeMonto = redondear(total - pagado);
   const envDebe = parseInt($("envDebe").value, 10) || 0;
   if (envDebe < 0) { estadoPedido("Los envases que debe no pueden ser negativos."); return; }
   const metodo = pagado > 0 ? $("metodo").value : "";
-  const datos = { marca, peso, cantidad: cant, precio, total, pagado, metodo, repartidor: nombreRep };
+  let efectivo = 0;
+  let yape = 0;
+  if (pagado > 0) {
+    if (metodo === "yape") yape = pagado;
+    else if (metodo === "mixto") {
+      yape = redondear(parseFloat($("yapeParte").value) || 0);
+      if (yape <= 0 || yape >= pagado) { estadoPedido("En Yape/Plin escribe un monto mayor que 0 y menor que lo que pagó."); return; }
+      efectivo = redondear(pagado - yape);
+    } else efectivo = pagado;
+  }
+  const datos = { marca, peso, cantidad: cant, precio, total, pagado, metodo, efectivo, yape, repartidor: nombreRep };
   const nota = `Pedido: ${cant} x ${marca} ${peso} kg`;
   guardando = true;
   try {
@@ -443,6 +478,16 @@ $("btnGuardarPedido").onclick = async () => {
 };
 
 // ---- Cobrar deudas anteriores ----
+function calcularCobro() {
+  const mixto = $("cobroMetodo").value === "mixto";
+  $("cajaCobroYape").classList.toggle("oculto", !mixto);
+  const monto = parseFloat($("cobroMonto").value) || 0;
+  const ya = parseFloat($("cobroYape").value) || 0;
+  $("cobroResto").textContent = (mixto && monto > 0) ? "En efectivo: S/ " + fmt(Math.max(0, monto - ya)) : "";
+}
+["cobroMonto", "cobroYape"].forEach(id => { $(id).oninput = calcularCobro; });
+$("cobroMetodo").onchange = calcularCobro;
+
 function abrirCobro(c) {
   cobroCliente = c;
   $("tituloCobro").textContent = "Cobrar deuda a " + (c.nombre || "cliente");
@@ -450,6 +495,8 @@ function abrirCobro(c) {
   $("cobroMonto").value = "";
   $("cobroEnvases").value = "0";
   $("cobroMetodo").value = "efectivo";
+  $("cobroYape").value = "";
+  calcularCobro();
   estadoCobro("");
   $("panelCobro").classList.remove("oculto");
   $("panelCobro").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -464,13 +511,23 @@ $("btnCerrarCobro").onclick = cerrarCobro;
 $("btnGuardarCobro").onclick = async () => {
   if (!cobroCliente || !nombreRep || guardandoCobro) return;
   const c = todos.find(x => x.id === cobroCliente.id) || cobroCliente;
-  const monto = Math.round((parseFloat($("cobroMonto").value) || 0) * 100) / 100;
+  const monto = redondear(parseFloat($("cobroMonto").value) || 0);
   const env = parseInt($("cobroEnvases").value, 10) || 0;
   if (monto < 0 || env < 0) { estadoCobro("Los valores no pueden ser negativos."); return; }
   if (monto <= 0 && env <= 0) { estadoCobro("Escribe el monto o los envases que devuelve."); return; }
   if (monto > (c.deudaMonto || 0) + 0.005) { estadoCobro("Supera lo que debe (S/ " + fmt(c.deudaMonto) + ")."); return; }
   if (env > (c.deudaEnvases || 0)) { estadoCobro("Supera los envases que debe (" + (c.deudaEnvases || 0) + ")."); return; }
   const metodo = $("cobroMetodo").value;
+  let efectivo = 0;
+  let yape = 0;
+  if (monto > 0) {
+    if (metodo === "yape") yape = monto;
+    else if (metodo === "mixto") {
+      yape = redondear(parseFloat($("cobroYape").value) || 0);
+      if (yape <= 0 || yape >= monto) { estadoCobro("En Yape/Plin escribe un monto mayor que 0 y menor que el total que paga."); return; }
+      efectivo = redondear(monto - yape);
+    } else efectivo = monto;
+  }
   guardandoCobro = true;
   try {
     const batch = writeBatch(db);
@@ -492,7 +549,7 @@ $("btnGuardarCobro").onclick = async () => {
     batch.update(doc(db, "clientes", c.id), cambios);
     batch.set(doc(collection(db, "cobros")), {
       clienteId: c.id, clienteNombre: c.nombre || "", monto, envases: env,
-      metodo, repartidor: nombreRep, fecha: serverTimestamp()
+      metodo, efectivo, yape, repartidor: nombreRep, fecha: serverTimestamp()
     });
     await batch.commit();
     cerrarCobro();
