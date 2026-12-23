@@ -499,24 +499,6 @@ function dibujarReparto() {
     return `<div class="pedidoFila">${esc(f)} | ${x.html}</div>`;
   }).join("") || "<small>No hay movimientos en este periodo.</small>";
   }
-  const inicio = inicioPeriodo($("repPeriodo").value);
-  const filas = repPedidos
-    .map(p => ({ ...p, f: p.fecha && p.fecha.toDate ? p.fecha.toDate() : new Date() }))
-    .filter(p => !inicio || p.f >= inicio)
-    .sort((a, b) => b.f - a.f);
-  const balones = filas.reduce((s, p) => s + (Number(p.cantidad) || 0), 0);
-  const monto = Math.round(filas.reduce((s, p) => s + (Number(p.total) || 0), 0) * 100) / 100;
-  $("repResumen").innerHTML =
-    `<div class="stats">
-       <div class="stat"><b>${filas.length}</b><small>Pedidos entregados</small></div>
-       <div class="stat"><b>${balones}</b><small>Balones</small></div>
-       <div class="stat"><b>S/ ${fmt(monto)}</b><small>Monto recolectado</small></div>
-     </div>`;
-  $("repLista").innerHTML = filas.map(p => {
-    const f = p.f.toLocaleString("es-PE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    return `<div class="pedidoFila">${esc(f)} | <b>${esc(p.clienteNombre || "-")}</b><br>${esc(p.cantidad)} x ${esc(p.marca)} ${esc(p.peso)} kg = <b>S/ ${fmt(p.total)}</b></div>`;
-  }).join("") || "<small>No hay pedidos en este periodo.</small>";
-}
 
 $("repPeriodo").onchange = dibujarReparto;
 $("repSel").onchange = () => {
