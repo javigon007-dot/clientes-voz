@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repartidor</title>
-  
 <style>
   :root { --fondo:#f3f1ec; --tarjeta:#fff; --texto:#1d2a2f; --suave:#5d6b70; --linea:#dcd8cf; --acento:#0f6b5c; --voz-activa:#1f8a4c; --azul:#2b5f8a; --rojo:#c8402b; }
   * { box-sizing: border-box; }
@@ -18,10 +17,10 @@
   button { width:100%; padding:16px; font-size:17px; font-weight:600; border:none; border-radius:12px; margin-top:14px; cursor:pointer; color:#fff; }
   #btnBuscarVoz { background:var(--azul); margin-top:10px; }
   button.escuchando { background:var(--voz-activa) !important; }
-  #btnEntrar, #btnGuardarPedido { background:var(--acento); }
+  #btnEntrar, #btnGuardarPedido, #btnGuardarCobro { background:var(--acento); }
   .gris { background:#5d6b70; }
   #btnSalir { background:#5d6b70; padding:10px; font-size:14px; margin-top:0; width:auto; float:right; }
-  .pedir { width:auto; padding:10px 22px; font-size:15px; margin-top:8px; background:var(--acento); }
+  .pedir { width:auto; padding:10px 22px; font-size:15px; margin-top:8px; margin-right:8px; background:var(--acento); }
   .estado { min-height:22px; margin-top:10px; font-size:14px; color:var(--suave); }
   .ejemplo { font-size:13px; color:var(--suave); margin:10px 0 0; }
   .cliente { padding:12px 0; border-bottom:1px solid var(--linea); }
@@ -30,14 +29,14 @@
   .deuda { margin:6px 0 0; font-size:14px; font-weight:600; color:var(--rojo); }
   #totalPedido { font-size:20px; font-weight:700; margin:14px 0 0; }
   .stats { display:flex; gap:8px; }
-  .stat { flex:1; background:var(--fondo); border-radius:12px; padding:12px 6px; text-align:center; }
-  .stat b { display:block; font-size:22px; }
+  .stat { flex:1; background:var(--fondo); border-radius:12px; padding:12px 4px; text-align:center; }
+  .stat b { display:block; font-size:18px; }
   .stat small { color:var(--suave); font-size:12px; }
-  .oculto { display:none; }
   .envio { padding:12px; margin-bottom:10px; border:2px solid var(--rojo); border-radius:12px; }
   .envio.enCamino { border-color:#b7791f; }
   .badge { font-size:12px; font-weight:700; padding:2px 8px; border-radius:8px; background:var(--rojo); color:#fff; }
   .envio.enCamino .badge { background:#b7791f; }
+  .oculto { display:none; }
 </style>
 </head>
 <body>
@@ -68,7 +67,8 @@
       <h2>Mi día de hoy</h2>
       <div class="stats">
         <div class="stat"><b id="diaPedidos">0</b><small>Pedidos</small></div>
-        <div class="stat"><b id="diaMonto">S/ 0.00</b><small>Recolectado</small></div>
+        <div class="stat"><b id="diaMonto">S/ 0.00</b><small>Efectivo</small></div>
+        <div class="stat"><b id="diaYape">S/ 0.00</b><small>Yape/Plin</small></div>
       </div>
     </section>
 
@@ -114,12 +114,36 @@
         <label for="pagado">Pagó (S/)</label>
         <input id="pagado" type="number" inputmode="decimal" min="0" step="0.01">
       </div>
+      <div id="cajaMetodo">
+        <label for="metodo">Pagó con</label>
+        <select id="metodo">
+          <option value="efectivo">Efectivo</option>
+          <option value="yape">Yape/Plin</option>
+        </select>
+      </div>
       <label for="envDebe">Envases vacíos que debe (opcional)</label>
       <input id="envDebe" type="number" inputmode="numeric" min="0" value="0">
       <p id="totalPedido">Total: S/ 0.00</p>
       <button id="btnGuardarPedido">Guardar pedido</button>
       <button id="btnCerrarPedido" class="gris">Cerrar</button>
       <div id="estadoPedido" class="estado" role="status"></div>
+    </section>
+
+    <section class="card oculto" id="panelCobro">
+      <h2 id="tituloCobro">Cobrar deuda</h2>
+      <p id="saldoCobro" class="deuda"></p>
+      <label for="cobroMonto">Monto que paga (S/)</label>
+      <input id="cobroMonto" type="number" inputmode="decimal" min="0" step="0.01">
+      <label for="cobroMetodo">Pagó con</label>
+      <select id="cobroMetodo">
+        <option value="efectivo">Efectivo</option>
+        <option value="yape">Yape/Plin</option>
+      </select>
+      <label for="cobroEnvases">Envases vacíos que devuelve</label>
+      <input id="cobroEnvases" type="number" inputmode="numeric" min="0" value="0">
+      <button id="btnGuardarCobro">Guardar cobro</button>
+      <button id="btnCerrarCobro" class="gris">Cerrar</button>
+      <div id="estadoCobro" class="estado" role="status"></div>
     </section>
 
     <section class="card">
@@ -153,6 +177,7 @@ const REPARTIDORES = {
   "jimmy@clientes.com": "Jimmy",
   "javier@clientes.com": "Javier"
 };
+const METODOS = { efectivo: "Efectivo", yape: "Yape/Plin" };
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -161,6 +186,7 @@ const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 const estadoBuscar = msg => { $("estadoBuscar").textContent = msg; };
 const estadoPedido = msg => { $("estadoPedido").textContent = msg; };
+const estadoCobro = msg => { $("estadoCobro").textContent = msg; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const normalizar = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const fmt = n => (Number(n) || 0).toFixed(2);
@@ -168,9 +194,19 @@ const fmt = n => (Number(n) || 0).toFixed(2);
 let nombreRep = null;
 let todos = [];
 let pedidoCliente = null;
+let cobroCliente = null;
 let guardando = false;
+let guardandoCobro = false;
 let cancelarClientes = null;
 let cancelarDia = null;
+let cancelarCobros = null;
+let diaPed = [];
+let diaCob = [];
+let audioCtx = null;
+let timbre = null;
+let envios = [];
+let envioActual = null;
+let cancelarEnvios = null;
 
 // ---- Acceso ----
 $("btnEntrar").onclick = async () => {
@@ -187,9 +223,14 @@ $("btnSalir").onclick = () => signOut(auth);
 function detener() {
   if (cancelarClientes) { cancelarClientes(); cancelarClientes = null; }
   if (cancelarDia) { cancelarDia(); cancelarDia = null; }
+  if (cancelarCobros) { cancelarCobros(); cancelarCobros = null; }
   todos = [];
+  diaPed = [];
+  diaCob = [];
   nombreRep = null;
   cerrarPedido();
+  cerrarCobro();
+  pintarDia();
   $("buscar").value = "";
 }
 
@@ -219,20 +260,37 @@ onAuthStateChanged(auth, user => {
 
   cancelarDia = onSnapshot(
     query(collection(db, "pedidos"), where("repartidor", "==", nombreRep)),
-    snap => {
-      const n = new Date();
-      const hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
-      const filas = snap.docs.map(d => d.data()).filter(p => {
-        const f = p.fecha && p.fecha.toDate ? p.fecha.toDate() : new Date();
-        return f >= hoy;
-      });
-      const monto = filas.reduce((s, p) => s + (Number(p.pagado ?? p.total) || 0), 0);
-      $("diaPedidos").textContent = filas.length;
-      $("diaMonto").textContent = "S/ " + fmt(monto);
-    },
+    snap => { diaPed = snap.docs.map(d => d.data()); pintarDia(); },
     err => estadoBuscar("No se pudo leer tu resumen: " + err.message)
   );
+
+  cancelarCobros = onSnapshot(
+    query(collection(db, "cobros"), where("repartidor", "==", nombreRep)),
+    snap => { diaCob = snap.docs.map(d => d.data()); pintarDia(); },
+    err => estadoBuscar("No se pudo leer tus cobros: " + err.message)
+  );
 });
+
+// ---- Mi día ----
+const fechaDe = x => x.fecha && x.fecha.toDate ? x.fecha.toDate() : new Date();
+function pintarDia() {
+  const n = new Date();
+  const hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  const peds = diaPed.filter(p => fechaDe(p) >= hoy);
+  let efectivo = 0;
+  let yape = 0;
+  peds.forEach(p => {
+    const m = Number(p.pagado ?? p.total) || 0;
+    if (p.metodo === "yape") yape += m; else efectivo += m;
+  });
+  diaCob.filter(c => fechaDe(c) >= hoy).forEach(c => {
+    const m = Number(c.monto) || 0;
+    if (c.metodo === "yape") yape += m; else efectivo += m;
+  });
+  $("diaPedidos").textContent = peds.length;
+  $("diaMonto").textContent = "S/ " + fmt(efectivo);
+  $("diaYape").textContent = "S/ " + fmt(yape);
+}
 
 // ---- Buscar clientes ----
 function filtrados() {
@@ -257,16 +315,22 @@ function dibujarLista() {
     return `<div class="cliente"><b>${esc(c.nombre)}</b><br>
       <small>Teléfono: ${esc(c.telefono) || "-"}<br>Dirección/Mercado: ${esc(c.direccion) || "-"}</small>
       ${d ? `<p class="deuda">${esc(d)}</p>` : ""}
-      <button class="pedir" data-id="${esc(c.id)}">Pedido</button></div>`;
+      <button class="pedir" data-id="${esc(c.id)}">Pedido</button>
+      ${d ? `<button class="pedir" data-cobro="${esc(c.id)}" style="background:#c8402b">Cobrar deuda</button>` : ""}</div>`;
   }).join("") || "<small>No hay clientes que mostrar.</small>";
 }
 $("buscar").oninput = dibujarLista;
 
 $("lista").onclick = e => {
-  const b = e.target.closest("button[data-id]");
+  const b = e.target.closest("button");
   if (!b) return;
-  const c = todos.find(x => x.id === b.dataset.id);
-  if (c) abrirPedido(c);
+  if (b.dataset.id) {
+    const c = todos.find(x => x.id === b.dataset.id);
+    if (c) abrirPedido(c);
+  } else if (b.dataset.cobro) {
+    const c = todos.find(x => x.id === b.dataset.cobro);
+    if (c) abrirCobro(c);
+  }
 };
 
 // ---- Pedido ----
@@ -276,6 +340,7 @@ function calcularTotal() {
   const total = Math.round(cant * precio * 100) / 100;
   const tipo = $("pagoTipo").value;
   $("cajaPagado").classList.toggle("oculto", tipo !== "parte");
+  $("cajaMetodo").classList.toggle("oculto", tipo === "deuda");
   let debe = 0;
   if (tipo === "deuda") debe = total;
   else if (tipo === "parte") debe = Math.max(0, Math.round((total - (parseFloat($("pagado").value) || 0)) * 100) / 100);
@@ -291,6 +356,7 @@ function limpiarPedido() {
   $("precio").value = "";
   $("pagoTipo").value = "todo";
   $("pagado").value = "";
+  $("metodo").value = "efectivo";
   $("envDebe").value = "0";
   calcularTotal();
 }
@@ -344,7 +410,8 @@ $("btnGuardarPedido").onclick = async () => {
   const debeMonto = Math.round((total - pagado) * 100) / 100;
   const envDebe = parseInt($("envDebe").value, 10) || 0;
   if (envDebe < 0) { estadoPedido("Los envases que debe no pueden ser negativos."); return; }
-  const datos = { marca, peso, cantidad: cant, precio, total, pagado, repartidor: nombreRep };
+  const metodo = pagado > 0 ? $("metodo").value : "";
+  const datos = { marca, peso, cantidad: cant, precio, total, pagado, metodo, repartidor: nombreRep };
   const nota = `Pedido: ${cant} x ${marca} ${peso} kg`;
   guardando = true;
   try {
@@ -375,13 +442,68 @@ $("btnGuardarPedido").onclick = async () => {
   guardando = false;
 };
 
-// ---- Envíos asignados ----
-let audioCtx = null;
-let timbre = null;
-let envios = [];
-let envioActual = null;
-let cancelarEnvios = null;
+// ---- Cobrar deudas anteriores ----
+function abrirCobro(c) {
+  cobroCliente = c;
+  $("tituloCobro").textContent = "Cobrar deuda a " + (c.nombre || "cliente");
+  $("saldoCobro").textContent = textoDeuda(c);
+  $("cobroMonto").value = "";
+  $("cobroEnvases").value = "0";
+  $("cobroMetodo").value = "efectivo";
+  estadoCobro("");
+  $("panelCobro").classList.remove("oculto");
+  $("panelCobro").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
+function cerrarCobro() {
+  cobroCliente = null;
+  $("panelCobro").classList.add("oculto");
+}
+$("btnCerrarCobro").onclick = cerrarCobro;
+
+$("btnGuardarCobro").onclick = async () => {
+  if (!cobroCliente || !nombreRep || guardandoCobro) return;
+  const c = todos.find(x => x.id === cobroCliente.id) || cobroCliente;
+  const monto = Math.round((parseFloat($("cobroMonto").value) || 0) * 100) / 100;
+  const env = parseInt($("cobroEnvases").value, 10) || 0;
+  if (monto < 0 || env < 0) { estadoCobro("Los valores no pueden ser negativos."); return; }
+  if (monto <= 0 && env <= 0) { estadoCobro("Escribe el monto o los envases que devuelve."); return; }
+  if (monto > (c.deudaMonto || 0) + 0.005) { estadoCobro("Supera lo que debe (S/ " + fmt(c.deudaMonto) + ")."); return; }
+  if (env > (c.deudaEnvases || 0)) { estadoCobro("Supera los envases que debe (" + (c.deudaEnvases || 0) + ")."); return; }
+  const metodo = $("cobroMetodo").value;
+  guardandoCobro = true;
+  try {
+    const batch = writeBatch(db);
+    const cambios = {};
+    if (monto > 0) {
+      cambios.deudaMonto = increment(-monto);
+      batch.set(doc(collection(db, "clientes", c.id, "deudas")), {
+        tipo: "dinero", movimiento: "paga", valor: monto,
+        nota: "Cobro de " + nombreRep + " (" + METODOS[metodo] + ")", fecha: serverTimestamp()
+      });
+    }
+    if (env > 0) {
+      cambios.deudaEnvases = increment(-env);
+      batch.set(doc(collection(db, "clientes", c.id, "deudas")), {
+        tipo: "envases", movimiento: "paga", valor: env,
+        nota: "Devueltos a " + nombreRep, fecha: serverTimestamp()
+      });
+    }
+    batch.update(doc(db, "clientes", c.id), cambios);
+    batch.set(doc(collection(db, "cobros")), {
+      clienteId: c.id, clienteNombre: c.nombre || "", monto, envases: env,
+      metodo, repartidor: nombreRep, fecha: serverTimestamp()
+    });
+    await batch.commit();
+    cerrarCobro();
+    estadoBuscar("Cobro guardado.");
+  } catch (err) {
+    estadoCobro("No se pudo guardar el cobro: " + err.message);
+  }
+  guardandoCobro = false;
+};
+
+// ---- Envíos asignados ----
 function sonar() {
   if (!audioCtx) return;
   [0, 0.35, 0.7].forEach(t => {
@@ -448,7 +570,6 @@ onAuthStateChanged(auth, user => {
         .sort((a, b) => ((a.creado && a.creado.seconds) || 9e9) - ((b.creado && b.creado.seconds) || 9e9));
       dibujarEnvios();
       revisarTimbre();
-           estadoBuscar("Envíos para " + nombreRep + ": " + envios.length);
     },
     err => estadoBuscar("No se pudieron leer los envíos: " + err.message)
   );
@@ -480,7 +601,7 @@ $("envios").onclick = async e => {
   calcularTotal();
   estadoPedido("Confirma el pago y toca Guardar pedido para marcarlo como entregado.");
 };
-  
+
 // ---- Búsqueda por voz ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
